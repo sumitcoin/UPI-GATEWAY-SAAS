@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import Portal from './Portal.jsx';
 import './styles.css';
 
 const outcomes = [
@@ -168,7 +169,10 @@ function Checkout({ id }) {
 const checkout = window.location.pathname.match(/^\/sandbox\/pay\/([0-9a-f-]{36})\/?$/i);
 createRoot(document.getElementById('root')).render(
   <>
-    <header><a href="/">UPI Gateway</a></header>
-    <main>{checkout ? <Checkout id={checkout[1]} /> : <Merchant />}</main>
+    <header>
+      <a href="/">UPI Gateway</a>
+      <a href="/portal">Merchant portal</a>
+    </header>
+    <main>{checkout ? <Checkout id={checkout[1]} /> : window.location.pathname === '/portal' ? <Portal /> : <Merchant />}</main>
   </>,
 );

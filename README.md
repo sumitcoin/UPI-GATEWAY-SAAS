@@ -1,6 +1,6 @@
 # UPI Gateway SaaS
 
-This repository contains the Spring Boot and React migration of the UPI Gateway SaaS sandbox order workflow. Create a test order, open its hosted sandbox checkout, simulate a payment outcome, and look up the result.
+This repository contains the Spring Boot and React migration of the UPI Gateway SaaS sandbox order workflow and merchant onboarding. Create and simulate test payments, register a merchant, and approve or reject registrations from an admin account.
 
 | Component | Technology |
 | --- | --- |
@@ -32,6 +32,14 @@ npm run dev
 Open [http://localhost:5173](http://localhost:5173) and enter the credentials from the backend terminal. Create an order with a unique client reference and an INR amount, then follow **Open sandbox checkout**. After simulating an outcome, return to **Look up order** and enter the same credentials and client reference.
 
 The backend listens on `127.0.0.1:8080`. Vite proxies `/api` to that address. H2 saves orders in `backend/data/` when launched as shown. Set `GATEWAY_CHECKOUT_BASE_URL` if the frontend runs at a different origin. Order creation and lookup are disabled until both credential variables are configured.
+
+## Merchant portal
+
+To create the first administrator, set `GATEWAY_ADMIN_EMAIL` and `GATEWAY_ADMIN_PASSWORD` in the backend terminal before starting Spring Boot. Use a unique password with at least 12 characters and at most 72 UTF-8 bytes. Bootstrap creates an administrator for the configured email once. Reusing the same email on startup leaves its existing password in place. Keep the password out of Git.
+
+Open [the merchant portal](http://localhost:5173/portal) and select **Register as a merchant**. In a separate browser session, sign in as the administrator and approve or reject the pending merchant. Pending and rejected merchants cannot sign in. Approved merchants can sign in and view their account status. Each review records the administrator, decision, and timestamp.
+
+Portal sign-in uses a server-side session. For scripting, first fetch `GET /api/portal/csrf`, retain the session cookie, and send the returned token header with writes. Fetch a fresh token after signing in or signing out. The sandbox order API continues to use its configured API credentials.
 
 ## Sandbox API
 
@@ -78,4 +86,4 @@ npm --prefix frontend run build
 
 This milestone supports one configured sandbox merchant and stores newly created test orders in H2. The Laravel source in `Existing Project/UPI-Gateway-saas-main/` is a local migration reference and is excluded from version control in this repository.
 
-Live UPI, Paytm and PhonePe, merchant onboarding and account management, billing and subscriptions, administration, per-merchant and live webhook delivery, and migration of existing Laravel data still need to be ported. The Java and React apps are for local sandbox testing at this stage.
+Live UPI, Paytm and PhonePe, merchant payment accounts and order administration, billing and subscriptions, per-merchant and live webhook delivery, and migration of existing Laravel data still need to be ported. The Java and React apps are for local sandbox testing at this stage.
