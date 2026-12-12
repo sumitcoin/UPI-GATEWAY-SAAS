@@ -1,0 +1,8 @@
+/Existing Project/
+/.migration-tools/
+/backend/target/
+/backend/data/
+/frontend/node_modules/
+/frontend/dist/
+.env
+.env.*
