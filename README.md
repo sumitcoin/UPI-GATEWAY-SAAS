@@ -4,16 +4,26 @@ This repository contains the Spring Boot and React migration of the UPI Gateway 
 
 | Component | Technology |
 | --- | --- |
-| Backend | Spring Boot, Java 17+, Maven, and an embedded H2 database |
+| Backend | Spring Boot, Java 17+, Maven, and MySQL 8.4 |
 | Frontend | React, Vite, and Node.js 22 with npm |
 
 ## Run locally
 
-Install a JDK, Maven 3.9+, and Node.js 22. Open two PowerShell terminals at the repository root.
+Install a JDK, Maven 3.9+, Node.js 22, and Docker with Compose. Open two PowerShell terminals at the repository root.
 
-In the backend terminal, set sandbox credentials and start Spring Boot.
+In the backend terminal, create the local MySQL database and start Spring Boot. The example writes random MySQL passwords to an ignored `.env` file if it does not already exist.
 
 ```powershell
+if (!(Test-Path -LiteralPath .env)) {
+    @(
+        "GATEWAY_DB_PASSWORD=$([guid]::NewGuid().ToString('N'))"
+        "GATEWAY_DB_ROOT_PASSWORD=$([guid]::NewGuid().ToString('N'))"
+    ) | Set-Content -LiteralPath .env -Encoding ascii
+}
+docker compose up -d --wait mysql
+$db = Get-Content -LiteralPath .env -Raw | ConvertFrom-StringData
+$env:GATEWAY_DB_PASSWORD = $db.GATEWAY_DB_PASSWORD
+$env:SPRING_PROFILES_ACTIVE = 'mysql'
 $env:GATEWAY_API_KEY = 'test_key_local'
 $env:GATEWAY_API_SECRET = [guid]::NewGuid().ToString('N')
 $env:GATEWAY_API_SECRET
@@ -31,7 +41,9 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173) and enter the credentials from the backend terminal. Create an order with a unique client reference and an INR amount, then follow **Open sandbox checkout**. After simulating an outcome, return to **Look up order** and enter the same credentials and client reference.
 
-The backend listens on `127.0.0.1:8080`. Vite proxies `/api` to that address. H2 saves orders in `backend/data/` when launched as shown. Set `GATEWAY_CHECKOUT_BASE_URL` if the frontend runs at a different origin. Order creation and lookup are disabled until both credential variables are configured.
+The backend listens on `127.0.0.1:8080`, and Vite proxies `/api` to it. Docker creates the `upi_gateway` database and persists it in the Compose volume. Spring Boot applies the MySQL schema at startup. Set `GATEWAY_DB_URL`, `GATEWAY_DB_USER`, and `GATEWAY_DB_PASSWORD` to use an existing MySQL server. Set `GATEWAY_CHECKOUT_BASE_URL` if the frontend uses a different origin. Sandbox order creation and lookup require both sandbox credential variables.
+
+The default profile still supports embedded H2 in `backend/data/` for isolated development. The MySQL database starts fresh under the current migration scope.
 
 ## Merchant portal
 
@@ -107,14 +119,18 @@ Events wait in the outbox until their merchant has a configured receiver. Both l
 
 ## Verification
 
+Run the default H2 integration tests and frontend build from a fresh PowerShell terminal at the repository root.
+
 ```powershell
 mvn -f backend/pom.xml test
 npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
+To run the integration tests against MySQL, set `SPRING_PROFILES_ACTIVE=mysql` and point `GATEWAY_TEST_DB_URL` at a separate empty test database. Supply its user and password through the MySQL profile variables. The tests create synthetic orders, registrations, and invoices.
+
 ## Migration status
 
-This milestone supports one configured sandbox merchant and stores newly created test orders in H2. The Laravel source in `Existing Project/UPI-Gateway-saas-main/` is a local migration reference and is excluded from version control in this repository.
+The Laravel source in `Existing Project/UPI-Gateway-saas-main/` is a local migration reference and is excluded from version control in this repository. The Spring Boot application uses a fresh MySQL database as requested.
 
-Hosted Paytm and PhonePe, payment account rotation and limits, the remaining billing and subscription features, merchant-managed webhook settings and delivery history, and migration of existing Laravel data still need to be ported. These apps are at the local development and staging stage.
+Hosted Paytm and PhonePe, payment account rotation and limits, the remaining billing and subscription features, and merchant-managed webhook settings and delivery history still need to be ported. These apps are at the local development and staging stage.

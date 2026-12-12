@@ -33,7 +33,7 @@ class SandboxOrders {
             jdbc.sql("""
                 INSERT INTO sandbox_orders (order_id, client_order_id, amount, status, created_at, expires_at)
                 VALUES (:id, :client, :amount, 'pending', :now, :expiry)
-                """).param("id", id).param("client", clientId).param("amount", amount)
+                """).param("id", id.toString()).param("client", clientId).param("amount", amount)
                 .param("now", now).param("expiry", expiry).update();
         } catch (DuplicateKeyException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Client order ID already exists", exception);
@@ -46,7 +46,7 @@ class SandboxOrders {
         try {
             var id = UUID.fromString(reference);
             if (id.toString().equalsIgnoreCase(reference)) {
-                var exact = query("order_id", id);
+                var exact = query("order_id", id.toString());
                 if (exact.isPresent()) {
                     return expireIfDue(exact.get());
                 }
@@ -81,8 +81,8 @@ class SandboxOrders {
         var updated = jdbc.sql("""
             UPDATE sandbox_orders SET status = :status, paid_at = :paid, simulated_at = :now
             WHERE order_id = :id AND status = 'pending' AND simulated_at IS NULL AND expires_at > :now
-            """).param("id", id).param("status", status)
-            .param("paid", status.equals("paid") ? now : null, java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
+            """).param("id", id.toString()).param("status", status)
+            .param("paid", status.equals("paid") ? now : null, java.sql.Types.TIMESTAMP)
             .param("now", now).update();
         if (updated == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Order transitioned during simulation");
@@ -103,23 +103,23 @@ class SandboxOrders {
             jdbc.sql("""
                 UPDATE sandbox_orders SET status = 'expired'
                 WHERE order_id = :id AND status = 'pending' AND expires_at <= :now
-                """).param("id", order.orderId()).param("now", now).update();
+                """).param("id", order.orderId().toString()).param("now", now).update();
             return load(order.orderId());
         }
         return order;
     }
 
     private Order load(UUID id) {
-        return query("order_id", id).orElseThrow(this::notFound);
+        return query("order_id", id.toString()).orElseThrow(this::notFound);
     }
 
-    private java.util.Optional<Order> query(String column, Object value) {
+    private java.util.Optional<Order> query(String column, String value) {
         return jdbc.sql("""
             SELECT order_id, client_order_id, amount, status, created_at, expires_at, paid_at, simulated_at
             FROM sandbox_orders WHERE
             """ + " " + column + " = :value").param("value", value)
             .query((row, index) -> new Order(
-                row.getObject("order_id", UUID.class), row.getString("client_order_id"),
+                UUID.fromString(row.getString("order_id")), row.getString("client_order_id"),
                 row.getBigDecimal("amount"), row.getString("status"),
                 row.getObject("created_at", OffsetDateTime.class),
                 row.getObject("expires_at", OffsetDateTime.class),

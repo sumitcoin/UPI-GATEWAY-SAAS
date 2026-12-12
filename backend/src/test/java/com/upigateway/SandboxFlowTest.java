@@ -1,7 +1,6 @@
 package com.upigateway;
 
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest(properties = {
-    "spring.datasource.url=jdbc:h2:mem:gateway-test",
+    "spring.datasource.url=${GATEWAY_TEST_DB_URL:jdbc:h2:mem:gateway-test}",
     "gateway.api-key=test_key_integration",
     "gateway.api-secret=integration-only"
 })
@@ -56,7 +55,7 @@ class SandboxFlowTest {
                 .content("{\"outcome\":\"failed\"}"))
             .andExpect(status().isConflict());
         var payload = jdbc.sql("SELECT payload FROM gateway_webhook_outbox WHERE order_id = :id")
-            .param("id", UUID.fromString(id)).query(String.class).single();
+            .param("id", id).query(String.class).single();
         var event = objectMapper.readTree(payload);
         assertEquals("order.paid", event.path("event").asText());
         assertEquals(id, event.at("/data/order_id").asText());

@@ -59,7 +59,7 @@ class PortalAccounts {
             jdbc.sql("""
                 INSERT INTO portal_accounts (id, email, password_hash, role, status, created_at)
                 VALUES (:id, :email, :hash, :role, :status, :now)
-                """).param("id", UUID.randomUUID()).param("email", normalize(email))
+                """).param("id", UUID.randomUUID().toString()).param("email", normalize(email))
                 .param("hash", passwords.encode(password)).param("role", role).param("status", status)
                 .param("now", OffsetDateTime.now()).update();
         } catch (DuplicateKeyException exception) {
@@ -70,15 +70,15 @@ class PortalAccounts {
     Optional<Account> find(String email) {
         return jdbc.sql("SELECT id, email, password_hash, role, status FROM portal_accounts WHERE email = :email")
             .param("email", normalize(email))
-            .query((row, index) -> new Account(row.getObject("id", UUID.class), row.getString("email"),
+            .query((row, index) -> new Account(UUID.fromString(row.getString("id")), row.getString("email"),
                 row.getString("password_hash"), row.getString("role"), row.getString("status"))).optional();
     }
 
     List<Profile> pending() {
         return jdbc.sql("""
             SELECT id, email, role, status FROM portal_accounts WHERE role = 'MERCHANT' AND status = 'PENDING'
-            ORDER BY created_at, id FETCH FIRST 100 ROWS ONLY
-            """).query((row, index) -> new Profile(row.getObject("id", UUID.class), row.getString("email"),
+            ORDER BY created_at, id LIMIT 100
+            """).query((row, index) -> new Profile(UUID.fromString(row.getString("id")), row.getString("email"),
                 row.getString("role"), row.getString("status"))).list();
     }
 
@@ -91,14 +91,14 @@ class PortalAccounts {
         };
         int updated = jdbc.sql("""
             UPDATE portal_accounts SET status = :status WHERE id = :id AND role = 'MERCHANT' AND status = 'PENDING'
-            """).param("id", id).param("status", status).update();
+            """).param("id", id.toString()).param("status", status).update();
         if (updated != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No pending merchant account for this review");
         }
         jdbc.sql("""
             INSERT INTO portal_reviews (merchant_id, actor_email, decision, reviewed_at)
             VALUES (:id, :actor, :decision, :now)
-            """).param("id", id).param("actor", actor).param("decision", decision)
+            """).param("id", id.toString()).param("actor", actor).param("decision", decision)
             .param("now", OffsetDateTime.now()).update();
     }
 

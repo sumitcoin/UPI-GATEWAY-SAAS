@@ -52,16 +52,17 @@ class WebhookDelivery {
 
     @Scheduled(fixedDelay = 5000)
     void deliverDue() {
-        var ids = merchants.isEmpty() ? List.of(new UUID(0, 0)) : merchants.keySet();
+        var ids = merchants.isEmpty() ? List.of("00000000-0000-0000-0000-000000000000")
+            : merchants.keySet().stream().map(UUID::toString).toList();
         var candidates = jdbc.sql("""
             SELECT event_id, event_name, payload, attempts, merchant_id FROM gateway_webhook_outbox
             WHERE delivered_at IS NULL AND attempts < :max AND available_at <= :now
                 AND ((:sandbox AND merchant_id IS NULL) OR merchant_id IN (:merchants))
-            ORDER BY available_at, event_id FETCH FIRST 20 ROWS ONLY
+            ORDER BY available_at, event_id LIMIT 20
             """).param("max", MAX_ATTEMPTS).param("now", OffsetDateTime.now()).param("sandbox", sandbox != null)
             .param("merchants", ids)
-            .query((row, index) -> new Event(row.getObject(1, UUID.class), row.getString(2),
-                row.getString(3), row.getInt(4), row.getObject(5, UUID.class))).list();
+            .query((row, index) -> new Event(UUID.fromString(row.getString(1)), row.getString(2),
+                row.getString(3), row.getInt(4), row.getString(5))).list();
         for (var candidate : candidates) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
@@ -76,23 +77,23 @@ class WebhookDelivery {
         int claimed = jdbc.sql("""
             UPDATE gateway_webhook_outbox SET claim_token = :claim, available_at = :lease
             WHERE event_id = :id AND delivered_at IS NULL AND available_at <= :now AND attempts = :attempts
-            """).param("claim", claim).param("lease", now.plusSeconds(60)).param("id", event.id())
+            """).param("claim", claim.toString()).param("lease", now.plusSeconds(60)).param("id", event.id().toString())
             .param("now", now).param("attempts", event.attempts()).update();
         if (claimed == 0) {
             return;
         }
 
-        var receiver = event.merchantId() == null ? sandbox : merchants.get(event.merchantId());
+        var receiver = event.merchantId() == null ? sandbox : merchants.get(UUID.fromString(event.merchantId()));
         String error = post(event, receiver);
         var completed = OffsetDateTime.now();
         jdbc.sql("""
             UPDATE gateway_webhook_outbox SET delivered_at = :delivered, last_error = :error,
                 attempts = attempts + 1, available_at = :retry, claim_token = NULL
             WHERE event_id = :id AND claim_token = :claim
-            """).param("delivered", error == null ? completed : null, java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
+            """).param("delivered", error == null ? completed : null, java.sql.Types.TIMESTAMP)
             .param("error", error, java.sql.Types.VARCHAR)
             .param("retry", completed.plusSeconds(15L << event.attempts()))
-            .param("id", event.id()).param("claim", claim).update();
+            .param("id", event.id().toString()).param("claim", claim.toString()).update();
     }
 
     private String post(Event event, Receiver receiver) {
@@ -148,5 +149,5 @@ class WebhookDelivery {
         }
     }
 
-    private record Event(UUID id, String name, String payload, int attempts, UUID merchantId) {}
+    private record Event(UUID id, String name, String payload, int attempts, String merchantId) {}
 }

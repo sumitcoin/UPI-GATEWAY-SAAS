@@ -28,7 +28,7 @@ class WebhookOutbox {
         jdbc.sql("""
             INSERT INTO gateway_webhook_outbox (event_id, order_id, event_name, payload, available_at)
             VALUES (:id, :order, :event, :payload, :available)
-            """).param("id", id).param("order", order.orderId()).param("event", event)
+            """).param("id", id.toString()).param("order", order.orderId().toString()).param("event", event)
             .param("payload", serialize(new Payload(id, event, order))).param("available", OffsetDateTime.now()).update();
     }
 
@@ -39,7 +39,7 @@ class WebhookOutbox {
         jdbc.sql("""
             INSERT INTO gateway_webhook_outbox (event_id, live_order_id, merchant_id, event_name, payload, available_at)
             SELECT :id, id, merchant_id, 'order.paid', :payload, :available FROM live_orders WHERE id = :order
-            """).param("id", id).param("order", order.id()).param("available", paidAt)
+            """).param("id", id.toString()).param("order", order.id().toString()).param("available", paidAt)
             .param("payload", serialize(new Payload(id, "order.paid", data))).update();
     }
 

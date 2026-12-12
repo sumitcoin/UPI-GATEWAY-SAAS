@@ -1,7 +1,6 @@
 package com.upigateway;
 
 import java.net.URI;
-import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -19,7 +18,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest(properties = {
-    "spring.datasource.url=jdbc:h2:mem:portal-test",
+    "spring.datasource.url=${GATEWAY_TEST_DB_URL:jdbc:h2:mem:portal-test}",
     "gateway.admin.email=admin@example.com",
     "gateway.admin.password=Test-admin-credential",
     "gateway.billing.instructions=Staging payment instructions",
@@ -130,7 +129,7 @@ class PortalAccessTest {
             .andExpect(status().isNoContent());
         mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
         var payload = jdbc.sql("SELECT payload FROM gateway_webhook_outbox WHERE live_order_id = :id")
-            .param("id", UUID.fromString(id)).query(String.class).single();
+            .param("id", id).query(String.class).single();
         var event = json.readTree(payload);
         assertEquals("order.paid", event.path("event").asText());
         assertEquals("live", event.at("/data/environment").asText());
@@ -141,7 +140,7 @@ class PortalAccessTest {
             """);
         unrelated.deliverDue();
         assertEquals(0, jdbc.sql("SELECT attempts FROM gateway_webhook_outbox WHERE live_order_id = :id")
-            .param("id", UUID.fromString(id)).query(Integer.class).single());
+            .param("id", id).query(Integer.class).single());
     }
 
     private MockHttpServletRequestBuilder login(MockHttpSession session, String email, String password) throws Exception {
