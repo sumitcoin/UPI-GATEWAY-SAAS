@@ -1,17 +1,22 @@
 package com.upigateway;
 
+import java.net.URI;
+import java.util.UUID;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:portal-test",
@@ -25,6 +30,7 @@ class PortalAccessTest {
     private static final String PORTAL = "/api/portal";
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired JdbcClient jdbc;
 
     @Test
     void merchantRequiresApprovalAndCannotUseAdminEndpoints() throws Exception {
@@ -123,6 +129,19 @@ class PortalAccessTest {
         mvc.perform(withCsrf(post(review), admin).contentType("application/json").content(approval))
             .andExpect(status().isNoContent());
         mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
+        var payload = jdbc.sql("SELECT payload FROM gateway_webhook_outbox WHERE live_order_id = :id")
+            .param("id", UUID.fromString(id)).query(String.class).single();
+        var event = json.readTree(payload);
+        assertEquals("order.paid", event.path("event").asText());
+        assertEquals("live", event.at("/data/environment").asText());
+        assertEquals("125.50", event.at("/data/amount").asText());
+        assertEquals(id, event.at("/data/order_id").asText());
+        var unrelated = new WebhookDelivery(jdbc, json, URI.create(""), "", """
+            {"f6d8d285-12ae-4e63-a55a-0fb3393933b7":{"url":"https://example.invalid/webhook","secret":"test-only-secret"}}
+            """);
+        unrelated.deliverDue();
+        assertEquals(0, jdbc.sql("SELECT attempts FROM gateway_webhook_outbox WHERE live_order_id = :id")
+            .param("id", UUID.fromString(id)).query(Integer.class).single());
     }
 
     private MockHttpServletRequestBuilder login(MockHttpSession session, String email, String password) throws Exception {

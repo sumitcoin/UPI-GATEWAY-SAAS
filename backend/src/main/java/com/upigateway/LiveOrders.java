@@ -15,9 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class LiveOrders {
     private final JdbcClient db;
+    private final WebhookOutbox outbox;
 
-    LiveOrders(JdbcClient db) {
+    LiveOrders(JdbcClient db, WebhookOutbox outbox) {
         this.db = db;
+        this.outbox = outbox;
     }
 
     List<Account> accounts(UUID merchant) {
@@ -110,6 +112,7 @@ class LiveOrders {
             }
             db.sql("UPDATE live_orders SET status = 'PAID', paid_at = :now WHERE id = :id")
                 .param("id", id).param("now", now).update();
+            outbox.recordLivePaid(order, now);
         } else {
             db.sql("UPDATE live_orders SET status = 'PENDING', utr = NULL WHERE id = :id").param("id", id).update();
         }

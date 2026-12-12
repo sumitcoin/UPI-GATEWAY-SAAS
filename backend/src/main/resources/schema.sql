@@ -107,3 +107,11 @@ CREATE TABLE IF NOT EXISTS live_order_reviews (
     verified_amount_minor BIGINT,
     reviewed_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
+
+ALTER TABLE gateway_webhook_outbox ALTER COLUMN order_id DROP NOT NULL;
+ALTER TABLE gateway_webhook_outbox ADD COLUMN IF NOT EXISTS live_order_id UUID REFERENCES live_orders(id);
+ALTER TABLE gateway_webhook_outbox ADD COLUMN IF NOT EXISTS merchant_id UUID REFERENCES portal_accounts(id);
+ALTER TABLE gateway_webhook_outbox ADD CONSTRAINT IF NOT EXISTS gateway_webhook_order_source CHECK (
+    (order_id IS NOT NULL AND live_order_id IS NULL AND merchant_id IS NULL)
+    OR (order_id IS NULL AND live_order_id IS NOT NULL AND merchant_id IS NOT NULL)
+);

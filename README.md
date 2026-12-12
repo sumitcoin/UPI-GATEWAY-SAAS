@@ -90,6 +90,21 @@ Recorded simulations save a webhook event to a durable outbox in the same transa
 
 The receiver should compute HMAC-SHA256 over the Unix timestamp, a dot, and the raw request body. Compare the hex result to the `v1` field in `X-Signature`, check the `t` field for freshness, and deduplicate using `X-Event-Id`. A 2xx response acknowledges delivery. Failed requests are retried with backoff for up to eight attempts. Delivery uses one server-configured receiver for the sandbox.
 
+### Live merchant webhooks
+
+Approving a manual UPI order records an `order.paid` webhook with `data.environment` set to `live`. The order update and event are written in one transaction. To route these events, set `GATEWAY_WEBHOOK_ENABLED=true` and provide a JSON object in `GATEWAY_WEBHOOK_MERCHANTS`. Each key is the merchant UUID returned by `GET /api/portal/me`, with an HTTPS receiver URL and unique signing secret for that merchant.
+
+```json
+{
+  "f6d8d285-12ae-4e63-a55a-0fb3393933b7": {
+    "url": "https://merchant.example/webhooks/upi",
+    "secret": "replace-through-your-secret-config"
+  }
+}
+```
+
+Events wait in the outbox until their merchant has a configured receiver. Both live and sandbox events use the signature and retry rules above. The server operator configures all destinations.
+
 ## Verification
 
 ```powershell
@@ -102,4 +117,4 @@ npm --prefix frontend run build
 
 This milestone supports one configured sandbox merchant and stores newly created test orders in H2. The Laravel source in `Existing Project/UPI-Gateway-saas-main/` is a local migration reference and is excluded from version control in this repository.
 
-Hosted Paytm and PhonePe, payment account rotation and limits, the remaining billing and subscription features, per-merchant and live webhook delivery, and migration of existing Laravel data still need to be ported. These apps are at the local development and staging stage.
+Hosted Paytm and PhonePe, payment account rotation and limits, the remaining billing and subscription features, merchant-managed webhook settings and delivery history, and migration of existing Laravel data still need to be ported. These apps are at the local development and staging stage.

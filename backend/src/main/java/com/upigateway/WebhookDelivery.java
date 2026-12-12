@@ -11,10 +11,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,31 +34,34 @@ import org.springframework.stereotype.Component;
 class WebhookDelivery {
     private static final int MAX_ATTEMPTS = 8;
     private final JdbcClient jdbc;
-    private final URI receiver;
-    private final byte[] secret;
+    private final Receiver sandbox;
+    private final Map<UUID, Receiver> merchants;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
         .followRedirects(HttpClient.Redirect.NEVER).build();
 
-    WebhookDelivery(JdbcClient jdbc, @Value("${gateway.webhook.url}") URI receiver,
-                    @Value("${gateway.webhook.secret}") String secret) {
-        if (!"https".equalsIgnoreCase(receiver.getScheme()) || receiver.getHost() == null
-            || receiver.getUserInfo() != null || receiver.getFragment() != null || secret.isBlank()) {
-            throw new IllegalArgumentException("Webhook delivery requires a configured HTTPS receiver and signing secret");
-        }
+    WebhookDelivery(JdbcClient jdbc, ObjectMapper mapper, @Value("${gateway.webhook.url}") URI receiver,
+                    @Value("${gateway.webhook.secret}") String secret,
+                    @Value("${gateway.webhook.merchants}") String merchantConfig) {
         this.jdbc = jdbc;
-        this.receiver = receiver;
-        this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        this.sandbox = receiver.toString().isBlank() && secret.isBlank() ? null : Receiver.of(receiver, secret);
+        this.merchants = parseMerchants(mapper, merchantConfig);
+        if (sandbox == null && merchants.isEmpty()) {
+            throw new IllegalArgumentException("Webhook delivery requires at least one configured receiver");
+        }
     }
 
     @Scheduled(fixedDelay = 5000)
     void deliverDue() {
+        var ids = merchants.isEmpty() ? List.of(new UUID(0, 0)) : merchants.keySet();
         var candidates = jdbc.sql("""
-            SELECT event_id, event_name, payload, attempts FROM gateway_webhook_outbox
+            SELECT event_id, event_name, payload, attempts, merchant_id FROM gateway_webhook_outbox
             WHERE delivered_at IS NULL AND attempts < :max AND available_at <= :now
+                AND ((:sandbox AND merchant_id IS NULL) OR merchant_id IN (:merchants))
             ORDER BY available_at, event_id FETCH FIRST 20 ROWS ONLY
-            """).param("max", MAX_ATTEMPTS).param("now", OffsetDateTime.now())
+            """).param("max", MAX_ATTEMPTS).param("now", OffsetDateTime.now()).param("sandbox", sandbox != null)
+            .param("merchants", ids)
             .query((row, index) -> new Event(row.getObject(1, UUID.class), row.getString(2),
-                row.getString(3), row.getInt(4))).list();
+                row.getString(3), row.getInt(4), row.getObject(5, UUID.class))).list();
         for (var candidate : candidates) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
@@ -72,7 +82,8 @@ class WebhookDelivery {
             return;
         }
 
-        String error = post(event);
+        var receiver = event.merchantId() == null ? sandbox : merchants.get(event.merchantId());
+        String error = post(event, receiver);
         var completed = OffsetDateTime.now();
         jdbc.sql("""
             UPDATE gateway_webhook_outbox SET delivered_at = :delivered, last_error = :error,
@@ -84,11 +95,11 @@ class WebhookDelivery {
             .param("id", event.id()).param("claim", claim).update();
     }
 
-    private String post(Event event) {
+    private String post(Event event, Receiver receiver) {
         long timestamp = Instant.now().getEpochSecond();
-        var request = HttpRequest.newBuilder(receiver).timeout(Duration.ofSeconds(15))
+        var request = HttpRequest.newBuilder(receiver.url()).timeout(Duration.ofSeconds(15))
             .header("Content-Type", "application/json")
-            .header("X-Signature", sign(secret, timestamp, event.payload()))
+            .header("X-Signature", sign(receiver.secret(), timestamp, event.payload()))
             .header("X-Signature-Timestamp", Long.toString(timestamp))
             .header("X-Webhook-Timestamp", Long.toString(timestamp))
             .header("X-Event", event.name()).header("X-Event-Id", event.id().toString())
@@ -115,5 +126,27 @@ class WebhookDelivery {
         }
     }
 
-    private record Event(UUID id, String name, String payload, int attempts) {}
+    private static Map<UUID, Receiver> parseMerchants(ObjectMapper mapper, String config) {
+        try {
+            Map<UUID, ReceiverConfig> parsed = mapper.readValue(config, new TypeReference<>() {});
+            return parsed.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                entry -> Receiver.of(entry.getValue().url(), entry.getValue().secret())));
+        } catch (JsonProcessingException | NullPointerException exception) {
+            throw new IllegalArgumentException("Invalid merchant webhook receiver configuration");
+        }
+    }
+
+    private record ReceiverConfig(URI url, String secret) {}
+
+    private record Receiver(URI url, byte[] secret) {
+        private static Receiver of(URI url, String secret) {
+            if (url == null || !"https".equalsIgnoreCase(url.getScheme()) || url.getHost() == null
+                || url.getUserInfo() != null || url.getFragment() != null || secret == null || secret.isBlank()) {
+                throw new IllegalArgumentException("Webhook delivery requires a configured HTTPS receiver and signing secret");
+            }
+            return new Receiver(url, secret.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private record Event(UUID id, String name, String payload, int attempts, UUID merchantId) {}
 }
