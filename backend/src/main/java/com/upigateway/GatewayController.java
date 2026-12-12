@@ -90,9 +90,18 @@ class GatewayController {
     }
 
     private OrderResponse view(SandboxOrders.Order order) {
-        return new OrderResponse(order.orderId(), order.clientOrderId(), order.amount().toPlainString(),
-            "INR", order.status(), "sandbox", true, checkoutBase + "/sandbox/pay/" + order.orderId(),
-            order.simulatedAt(), order.createdAt(), order.expiresAt(), order.paidAt());
+        return OrderResponse.from(order, checkoutBase);
+    }
+
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    record OrderResponse(UUID orderId, String clientOrderId, String amount, String currency, String status,
+                         String environment, boolean test, String paymentUrl, OffsetDateTime simulatedAt,
+                         OffsetDateTime createdAt, OffsetDateTime expiresAt, OffsetDateTime paidAt) {
+        static OrderResponse from(SandboxOrders.Order order, String checkoutBase) {
+            return new OrderResponse(order.orderId(), order.clientOrderId(), order.amount().toPlainString(),
+                "INR", order.status(), "sandbox", true, checkoutBase + "/sandbox/pay/" + order.orderId(),
+                order.simulatedAt(), order.createdAt(), order.expiresAt(), order.paidAt());
+        }
     }
 
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
@@ -104,8 +113,4 @@ class GatewayController {
 
     record Envelope<T>(boolean success, T data) {}
 
-    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
-    record OrderResponse(UUID orderId, String clientOrderId, String amount, String currency, String status,
-                         String environment, boolean test, String paymentUrl, OffsetDateTime simulatedAt,
-                         OffsetDateTime createdAt, OffsetDateTime expiresAt, OffsetDateTime paidAt) {}
 }

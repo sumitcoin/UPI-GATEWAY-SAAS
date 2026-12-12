@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -15,9 +16,13 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class SandboxOrders {
     private final JdbcClient jdbc;
+    private final WebhookOutbox outbox;
+    private final String checkoutBase;
 
-    SandboxOrders(JdbcClient jdbc) {
+    SandboxOrders(JdbcClient jdbc, WebhookOutbox outbox, @Value("${gateway.checkout-base-url}") String checkoutBase) {
         this.jdbc = jdbc;
+        this.outbox = outbox;
+        this.checkoutBase = checkoutBase.replaceAll("/+$", "");
     }
 
     Order create(String clientId, BigDecimal amount) {
@@ -82,7 +87,14 @@ class SandboxOrders {
         if (updated == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Order transitioned during simulation");
         }
-        return load(id);
+        var result = load(id);
+        var event = switch (outcome) {
+            case "success" -> "order.paid";
+            case "timeout" -> "order.timeout";
+            default -> "order." + status;
+        };
+        outbox.record(event, GatewayController.OrderResponse.from(result, checkoutBase));
+        return result;
     }
 
     private Order expireIfDue(Order order) {

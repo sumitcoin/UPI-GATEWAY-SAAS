@@ -1,15 +1,20 @@
 package com.upigateway;
 
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:gateway-test",
@@ -20,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SandboxFlowTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper objectMapper;
+    @Autowired JdbcClient jdbc;
 
     @Test
     void createsLooksUpAndSimulatesAnOrderExactlyOnce() throws Exception {
@@ -49,6 +55,17 @@ class SandboxFlowTest {
         mvc.perform(post("/api/sandbox/pay/" + id + "/simulate").contentType("application/json")
                 .content("{\"outcome\":\"failed\"}"))
             .andExpect(status().isConflict());
+        var payload = jdbc.sql("SELECT payload FROM gateway_webhook_outbox WHERE order_id = :id")
+            .param("id", UUID.fromString(id)).query(String.class).single();
+        var event = objectMapper.readTree(payload);
+        assertEquals("order.paid", event.path("event").asText());
+        assertEquals(id, event.at("/data/order_id").asText());
+    }
+
+    @Test
+    void signsTheTimestampAndExactBody() {
+        var signature = WebhookDelivery.sign("test-secret".getBytes(StandardCharsets.UTF_8), 1700000000, "{}");
+        assertEquals("t=1700000000,v1=87d3ed18b9b403e7da0fc3a3ae8b9394303805a049ea06f87c2ef4380b521fa9", signature);
     }
 
     @Test
