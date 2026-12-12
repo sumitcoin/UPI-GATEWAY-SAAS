@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Portal from './Portal.jsx';
+import { LiveCheckout } from './LiveUpi.jsx';
 import './styles.css';
 
 const outcomes = [
@@ -167,12 +168,17 @@ function Checkout({ id }) {
 }
 
 const checkout = window.location.pathname.match(/^\/sandbox\/pay\/([0-9a-f-]{36})\/?$/i);
+const liveCheckout = window.location.pathname.match(/^\/pay\/([0-9a-f-]{36})\/?$/i);
+let page = <Merchant />;
+if (checkout) page = <Checkout id={checkout[1]} />;
+if (liveCheckout) page = <LiveCheckout id={liveCheckout[1]} />;
+if (window.location.pathname === '/portal') page = <Portal />;
 createRoot(document.getElementById('root')).render(
   <>
     <header>
       <a href="/">UPI Gateway</a>
       <a href="/portal">Merchant portal</a>
     </header>
-    <main>{checkout ? <Checkout id={checkout[1]} /> : window.location.pathname === '/portal' ? <Portal /> : <Merchant />}</main>
+    <main>{page}</main>
   </>,
 );

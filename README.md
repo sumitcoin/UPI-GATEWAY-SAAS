@@ -49,6 +49,14 @@ Merchants submit a payment reference for review. An administrator checks the ban
 
 This billing stage covers manual invoice settlement. Laravel tax calculations, PDF invoices and receipts, credit notes, reconciliation, reminders, and subscription entitlement enforcement are still pending.
 
+## Manual UPI checkout
+
+Set `GATEWAY_LIVE_ENABLED=true` before starting Spring Boot to expose the manual UPI workflow. An approved merchant can register a UPI payee account, create an INR order, and share its checkout URL. Set `GATEWAY_CHECKOUT_BASE_URL` to the frontend origin used by customers. The checkout opens the customer's UPI app with the payee and order amount. The customer enters the 12-digit UTR from that app.
+
+The order remains in review until an administrator verifies the transfer against the payee's bank record. The reviewer enters the exact credited amount and a bank evidence reference. The checkout stops accepting new references after 30 minutes. A submitted reference remains available for review after expiry.
+
+This workflow uses manual bank verification. Hosted Paytm and PhonePe checkout and automated provider status verification are still pending. The integration test exercises order creation, UPI link generation, UTR submission, and admin settlement with synthetic data.
+
 ## Sandbox API
 
 | Method and path | Purpose |
@@ -94,4 +102,4 @@ npm --prefix frontend run build
 
 This milestone supports one configured sandbox merchant and stores newly created test orders in H2. The Laravel source in `Existing Project/UPI-Gateway-saas-main/` is a local migration reference and is excluded from version control in this repository.
 
-Live UPI, Paytm and PhonePe, merchant payment accounts and order administration, the remaining billing and subscription features, per-merchant and live webhook delivery, and migration of existing Laravel data still need to be ported. The Java and React apps are for local sandbox testing at this stage.
+Hosted Paytm and PhonePe, payment account rotation and limits, the remaining billing and subscription features, per-merchant and live webhook delivery, and migration of existing Laravel data still need to be ported. These apps are at the local development and staging stage.

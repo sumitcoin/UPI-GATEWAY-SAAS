@@ -71,3 +71,39 @@ CREATE TABLE IF NOT EXISTS portal_invoice_reviews (
     verified_amount_minor BIGINT,
     reviewed_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS live_payment_accounts (
+    id UUID PRIMARY KEY,
+    merchant_id UUID NOT NULL REFERENCES portal_accounts(id),
+    payee_name VARCHAR(80) NOT NULL,
+    vpa VARCHAR(111) NOT NULL,
+    UNIQUE (merchant_id, vpa)
+);
+
+CREATE TABLE IF NOT EXISTS live_orders (
+    id UUID PRIMARY KEY,
+    merchant_id UUID NOT NULL REFERENCES portal_accounts(id),
+    account_id UUID NOT NULL REFERENCES live_payment_accounts(id),
+    client_reference VARCHAR(64) NOT NULL,
+    payee_name VARCHAR(80) NOT NULL,
+    vpa VARCHAR(111) NOT NULL,
+    amount_minor BIGINT NOT NULL CHECK (amount_minor BETWEEN 100 AND 10000000),
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    status VARCHAR(7) NOT NULL CHECK (status IN ('PENDING', 'REVIEW', 'PAID')),
+    utr VARCHAR(12) UNIQUE,
+    paid_at TIMESTAMP WITH TIME ZONE,
+    UNIQUE (merchant_id, client_reference)
+);
+CREATE INDEX IF NOT EXISTS live_orders_by_merchant ON live_orders (merchant_id, expires_at);
+CREATE INDEX IF NOT EXISTS live_orders_review_queue ON live_orders (status, expires_at);
+
+CREATE TABLE IF NOT EXISTS live_order_reviews (
+    id UUID PRIMARY KEY,
+    order_id UUID NOT NULL REFERENCES live_orders(id),
+    admin_id UUID NOT NULL REFERENCES portal_accounts(id),
+    utr VARCHAR(12) NOT NULL,
+    decision VARCHAR(7) NOT NULL CHECK (decision IN ('approve', 'reject')),
+    evidence VARCHAR(500) NOT NULL,
+    verified_amount_minor BIGINT,
+    reviewed_at TIMESTAMP WITH TIME ZONE NOT NULL
+);

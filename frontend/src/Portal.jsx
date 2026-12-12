@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Billing from './Billing.jsx';
+import { LiveUpi } from './LiveUpi.jsx';
 import { post, request } from './portalApi.js';
 
 export default function Portal() {
@@ -81,6 +82,7 @@ export default function Portal() {
         setMerchants([]);
       })}>Sign out</button>
       <Billing admin={profile.role === 'ADMIN'} />
+      <LiveUpi admin={profile.role === 'ADMIN'} />
     </> : <form onSubmit={submit}>
       <label>Email<input type="email" name="email" autoComplete="username" maxLength={254} required /></label>
       <label>Password<input type="password" name="password" autoComplete={register ? 'new-password' : 'current-password'}

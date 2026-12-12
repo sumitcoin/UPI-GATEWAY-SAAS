@@ -11,12 +11,14 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.hamcrest.Matchers.startsWith;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:portal-test",
     "gateway.admin.email=admin@example.com",
     "gateway.admin.password=Test-admin-credential",
-    "gateway.billing.instructions=Staging payment instructions"
+    "gateway.billing.instructions=Staging payment instructions",
+    "gateway.live.enabled=true"
 })
 @AutoConfigureMockMvc
 class PortalAccessTest {
@@ -60,6 +62,7 @@ class PortalAccessTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("MERCHANT"));
         mvc.perform(get(PORTAL + "/admin/merchants").session(merchant)).andExpect(status().isForbidden());
         verifyBilling(admin, merchant);
+        verifyLiveOrder(admin, merchant);
         mvc.perform(withCsrf(post(PORTAL + "/logout"), merchant)).andExpect(status().isNoContent());
         mvc.perform(get(PORTAL + "/me")).andExpect(status().isUnauthorized());
     }
@@ -94,6 +97,32 @@ class PortalAccessTest {
         mvc.perform(get(PORTAL + "/billing").session(merchant))
             .andExpect(status().isOk()).andExpect(jsonPath("$.invoices[0].status").value("PAID"))
             .andExpect(jsonPath("$.invoices[0].accessUntil").isNotEmpty());
+    }
+
+    private void verifyLiveOrder(MockHttpSession admin, MockHttpSession merchant) throws Exception {
+        var account = mvc.perform(withCsrf(post(PORTAL + "/live/accounts"), merchant).contentType("application/json")
+                .content("{\"payeeName\":\"Example & Co\",\"vpa\":\"example@bank\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        var accountId = json.readTree(account.getResponse().getContentAsString()).path("id").asText();
+        var body = "{\"accountId\":\"" + accountId + "\",\"clientReference\":\"live-1\",\"amountMinor\":12550}";
+        var order = mvc.perform(withCsrf(post(PORTAL + "/live/orders"), merchant).contentType("application/json").content(body))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDING")).andReturn();
+        var id = json.readTree(order.getResponse().getContentAsString()).path("id").asText();
+        var path = "/api/live/pay/" + id;
+        mvc.perform(get(path)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.upiIntent", startsWith("upi://pay?pa=example%40bank&pn=Example%20%26%20Co")))
+            .andExpect(jsonPath("$.utr").doesNotExist());
+        mvc.perform(post(path + "/utr").contentType("application/json").content("{\"utr\":\"123456789012\"}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REVIEW"))
+            .andExpect(jsonPath("$.upiIntent").isEmpty());
+        var review = PORTAL + "/admin/live/reviews/" + id;
+        var approval = "{\"utr\":\"123456789012\",\"decision\":\"approve\",\"evidence\":\"Bank record 1\",\"verifiedAmountMinor\":12550}";
+        mvc.perform(withCsrf(post(review), merchant).contentType("application/json").content(approval))
+            .andExpect(status().isForbidden());
+        mvc.perform(withCsrf(post(review), admin).contentType("application/json").content(approval))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
     }
 
     private MockHttpServletRequestBuilder login(MockHttpSession session, String email, String password) throws Exception {

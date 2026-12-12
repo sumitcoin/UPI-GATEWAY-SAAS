@@ -36,6 +36,7 @@ class PortalSecurity {
                 .requestMatchers("/api/portal/csrf", "/api/portal/register", "/api/portal/login").permitAll()
                 .requestMatchers("/api/portal/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/portal/billing/**").hasRole("MERCHANT")
+                .requestMatchers("/api/portal/live/**").hasRole("MERCHANT")
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .requestCache(cache -> cache.disable())
@@ -52,7 +53,7 @@ class PortalSecurity {
     @Order(2)
     SecurityFilterChain gatewayChain(HttpSecurity http) throws Exception {
         return http.authorizeHttpRequests(access -> access.anyRequest().permitAll())
-            .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/**", "/api/sandbox/**"))
+            .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/**", "/api/sandbox/**", "/api/live/pay/**"))
             .build();
     }
 }
