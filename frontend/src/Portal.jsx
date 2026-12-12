@@ -1,31 +1,6 @@
 import { useEffect, useState } from 'react';
-
-const base = '/api/portal';
-
-async function request(path, options) {
-  const response = await fetch(base + path, options);
-  if (!response.ok) {
-    const problem = await response.json().catch(() => ({}));
-    const error = new Error(problem.detail || (response.status === 401
-      ? 'Sign-in failed. Check your credentials and merchant approval status.'
-      : `Request failed (HTTP ${response.status}).`));
-    error.status = response.status;
-    throw error;
-  }
-  return response.status === 204 || response.status === 202 ? null : response.json();
-}
-
-async function post(path, data, formEncoded = false) {
-  const csrf = await request('/csrf');
-  return request(path, {
-    method: 'POST',
-    headers: {
-      [csrf.headerName]: csrf.token,
-      'Content-Type': formEncoded ? 'application/x-www-form-urlencoded' : 'application/json',
-    },
-    body: formEncoded ? new URLSearchParams(data) : JSON.stringify(data),
-  });
-}
+import Billing from './Billing.jsx';
+import { post, request } from './portalApi.js';
 
 export default function Portal() {
   const [profile, setProfile] = useState(null);
@@ -105,6 +80,7 @@ export default function Portal() {
         setProfile(null);
         setMerchants([]);
       })}>Sign out</button>
+      <Billing admin={profile.role === 'ADMIN'} />
     </> : <form onSubmit={submit}>
       <label>Email<input type="email" name="email" autoComplete="username" maxLength={254} required /></label>
       <label>Password<input type="password" name="password" autoComplete={register ? 'new-password' : 'current-password'}

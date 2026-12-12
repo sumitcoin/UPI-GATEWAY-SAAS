@@ -35,6 +35,7 @@ class PortalSecurity {
             .authorizeHttpRequests(access -> access
                 .requestMatchers("/api/portal/csrf", "/api/portal/register", "/api/portal/login").permitAll()
                 .requestMatchers("/api/portal/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/portal/billing/**").hasRole("MERCHANT")
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .requestCache(cache -> cache.disable())

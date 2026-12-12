@@ -37,3 +37,37 @@ CREATE TABLE IF NOT EXISTS portal_reviews (
     decision VARCHAR(8) NOT NULL CHECK (decision IN ('approve', 'reject')),
     reviewed_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS portal_plans (
+    id UUID PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    billing_interval VARCHAR(8) NOT NULL CHECK (billing_interval IN ('monthly', 'yearly')),
+    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0)
+);
+
+CREATE TABLE IF NOT EXISTS portal_invoices (
+    id UUID PRIMARY KEY,
+    merchant_id UUID NOT NULL REFERENCES portal_accounts(id),
+    open_slot UUID UNIQUE,
+    plan_id UUID NOT NULL REFERENCES portal_plans(id),
+    plan_name VARCHAR(120) NOT NULL,
+    billing_interval VARCHAR(8) NOT NULL,
+    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+    status VARCHAR(9) NOT NULL CHECK (status IN ('ISSUED', 'REVIEW', 'PAID', 'CANCELLED')),
+    payment_reference VARCHAR(80) UNIQUE,
+    issued_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    paid_at TIMESTAMP WITH TIME ZONE,
+    access_until TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS portal_invoices_by_merchant ON portal_invoices (merchant_id, issued_at);
+
+CREATE TABLE IF NOT EXISTS portal_invoice_reviews (
+    id UUID PRIMARY KEY,
+    invoice_id UUID NOT NULL REFERENCES portal_invoices(id),
+    admin_id UUID NOT NULL REFERENCES portal_accounts(id),
+    payment_reference VARCHAR(80) NOT NULL,
+    decision VARCHAR(7) NOT NULL CHECK (decision IN ('approve', 'reject')),
+    evidence VARCHAR(500) NOT NULL,
+    verified_amount_minor BIGINT,
+    reviewed_at TIMESTAMP WITH TIME ZONE NOT NULL
+);

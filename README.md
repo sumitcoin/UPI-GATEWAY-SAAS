@@ -41,6 +41,14 @@ Open [the merchant portal](http://localhost:5173/portal) and select **Register a
 
 Portal sign-in uses a server-side session. For scripting, first fetch `GET /api/portal/csrf`, retain the session cookie, and send the returned token header with writes. Fetch a fresh token after signing in or signing out. The sandbox order API continues to use its configured API credentials.
 
+## Manual billing
+
+Set `GATEWAY_BILLING_INSTRUCTIONS` before starting Spring Boot to enable invoice requests. The instructions are visible to approved merchants. Administrators can create monthly or yearly INR plans in the portal. Merchant invoices snapshot the plan name, interval, and price in integer paise and allow one open invoice per merchant.
+
+Merchants submit a payment reference for review. An administrator checks the bank record and enters the verified amount and evidence reference before approving. Approval requires an exact amount match and records the review and subscription paid-through date in the same transaction. Rejected references can be replaced, and an invoice awaiting a reference can be cancelled.
+
+This billing stage covers manual invoice settlement. Laravel tax calculations, PDF invoices and receipts, credit notes, reconciliation, reminders, and subscription entitlement enforcement are still pending.
+
 ## Sandbox API
 
 | Method and path | Purpose |
@@ -86,4 +94,4 @@ npm --prefix frontend run build
 
 This milestone supports one configured sandbox merchant and stores newly created test orders in H2. The Laravel source in `Existing Project/UPI-Gateway-saas-main/` is a local migration reference and is excluded from version control in this repository.
 
-Live UPI, Paytm and PhonePe, merchant payment accounts and order administration, billing and subscriptions, per-merchant and live webhook delivery, and migration of existing Laravel data still need to be ported. The Java and React apps are for local sandbox testing at this stage.
+Live UPI, Paytm and PhonePe, merchant payment accounts and order administration, the remaining billing and subscription features, per-merchant and live webhook delivery, and migration of existing Laravel data still need to be ported. The Java and React apps are for local sandbox testing at this stage.

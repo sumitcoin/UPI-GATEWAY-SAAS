@@ -41,6 +41,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .review-list { display: grid; gap: 1rem; list-style: none; padding: 0; }
 .review-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .review-list span { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.billing { border-top: 1px solid #d3e1da; margin-top: 1.5rem; }
+.billing .order form { margin-top: 1rem; }
+.billing-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.payment-instructions { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   main { margin: 1.25rem; padding: 1.5rem; }

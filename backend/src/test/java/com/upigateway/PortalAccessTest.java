@@ -15,7 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:portal-test",
     "gateway.admin.email=admin@example.com",
-    "gateway.admin.password=Test-admin-credential"
+    "gateway.admin.password=Test-admin-credential",
+    "gateway.billing.instructions=Staging payment instructions"
 })
 @AutoConfigureMockMvc
 class PortalAccessTest {
@@ -58,8 +59,41 @@ class PortalAccessTest {
         mvc.perform(get(PORTAL + "/me").session(merchant))
             .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("MERCHANT"));
         mvc.perform(get(PORTAL + "/admin/merchants").session(merchant)).andExpect(status().isForbidden());
+        verifyBilling(admin, merchant);
         mvc.perform(withCsrf(post(PORTAL + "/logout"), merchant)).andExpect(status().isNoContent());
         mvc.perform(get(PORTAL + "/me")).andExpect(status().isUnauthorized());
+    }
+
+    private void verifyBilling(MockHttpSession admin, MockHttpSession merchant) throws Exception {
+        String plans = PORTAL + "/admin/billing/plans";
+        String invoices = PORTAL + "/billing/invoices";
+        var plan = mvc.perform(withCsrf(post(plans), admin).contentType("application/json")
+                .content("{\"name\":\"Standard\",\"interval\":\"monthly\",\"amountMinor\":12550}"))
+            .andExpect(status().isCreated()).andReturn();
+        var planId = json.readTree(plan.getResponse().getContentAsString()).path("id").asText();
+        var invoiceBody = "{\"planId\":\"" + planId + "\"}";
+        var invoice = mvc.perform(withCsrf(post(invoices), merchant).contentType("application/json").content(invoiceBody))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.amountMinor").value(12550)).andReturn();
+        var invoiceId = json.readTree(invoice.getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(withCsrf(post(invoices), merchant).contentType("application/json").content(invoiceBody))
+            .andExpect(status().isConflict());
+        var reference = invoices + "/" + invoiceId + "/reference";
+        mvc.perform(withCsrf(post(reference), merchant).contentType("application/json")
+                .content("{\"reference\":\"BANK123456\"}"))
+            .andExpect(status().isNoContent());
+        var review = PORTAL + "/admin/billing/reviews/" + invoiceId;
+        var approval = "{\"decision\":\"approve\",\"evidence\":\"Statement entry 42\",\"confirmedAmountMinor\":%d}";
+        mvc.perform(withCsrf(post(review), merchant).contentType("application/json").content(approval.formatted(12550)))
+            .andExpect(status().isForbidden());
+        mvc.perform(withCsrf(post(review), admin).contentType("application/json").content(approval.formatted(12549)))
+            .andExpect(status().isUnprocessableEntity());
+        mvc.perform(withCsrf(post(review), admin).contentType("application/json").content(approval.formatted(12550)))
+            .andExpect(status().isNoContent());
+        mvc.perform(withCsrf(post(review), admin).contentType("application/json").content(approval.formatted(12550)))
+            .andExpect(status().isConflict());
+        mvc.perform(get(PORTAL + "/billing").session(merchant))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.invoices[0].status").value("PAID"))
+            .andExpect(jsonPath("$.invoices[0].accessUntil").isNotEmpty());
     }
 
     private MockHttpServletRequestBuilder login(MockHttpSession session, String email, String password) throws Exception {
